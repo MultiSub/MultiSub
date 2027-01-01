@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - Added a second, independently packaged Manifest V3 extension for Netflix.
@@ -44,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added top and bottom placement, matched primary-subtitle rendering, and local appearance controls.
 - Added support for normal and fullscreen playback using only subtitle tracks supplied by HBO Max.
 
-[Unreleased]: https://github.com/MultiSub/MultiSub/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/MultiSub/MultiSub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MultiSub/MultiSub/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/MultiSub/MultiSub/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/MultiSub/MultiSub/tree/v0.1.0
