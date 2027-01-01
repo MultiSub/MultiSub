@@ -111,7 +111,7 @@ Snapshots include the current video time, native and extension-rendered subtitle
 
 ## Current Scope
 
-- Targets: `https://play.hbomax.com/*` and `https://www.netflix.com/*`
+- Targets: `https://www.hbomax.com/*`, `https://play.hbomax.com/*`, and `https://www.netflix.com/*`
 - Platform: Chrome Manifest V3
 - HBO formats: DASH/MPD with segmented WebVTT
 - Netflix formats: official IMSC/TTML and WebVTT text tracks

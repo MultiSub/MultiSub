@@ -20,7 +20,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://play.hbomax.com/*"],
+      "matches": ["https://www.hbomax.com/*", "https://play.hbomax.com/*"],
       "js": ["content.js"],
       "css": ["styles.css"],
       "run_at": "document_start"
@@ -29,7 +29,7 @@
   "web_accessible_resources": [
     {
       "resources": ["page-hook.js"],
-      "matches": ["https://play.hbomax.com/*"]
+      "matches": ["https://www.hbomax.com/*", "https://play.hbomax.com/*"]
     }
   ]
 }

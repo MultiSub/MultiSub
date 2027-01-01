@@ -10,6 +10,7 @@ interface ContentScriptManifest {
 interface ExtensionManifest {
   content_scripts?: ContentScriptManifest[];
   name?: string;
+  web_accessible_resources?: Array<{ matches?: string[]; resources?: string[] }>;
 }
 
 function readManifest(relativePath: string): ExtensionManifest {
@@ -29,12 +30,19 @@ describe('independent extension packaging', () => {
     const netflixMatches = netflix.content_scripts?.flatMap((script) => script.matches ?? []) ?? [];
 
     expect(hbo.name).toContain('HBO Max');
-    expect(hboMatches).toEqual(['https://play.hbomax.com/*']);
+    expect(new Set(hboMatches)).toEqual(new Set(['https://www.hbomax.com/*', 'https://play.hbomax.com/*']));
     expect(hboMatches.some((match) => match.includes('netflix.com'))).toBe(false);
 
     expect(netflix.name).toContain('Netflix');
     expect(new Set(netflixMatches)).toEqual(new Set(['https://www.netflix.com/*']));
     expect(netflixMatches.some((match) => match.includes('hbomax.com'))).toBe(false);
+  });
+
+  it('exposes the HBO page hook on every host the content script runs on', () => {
+    const contentMatches = hbo.content_scripts?.flatMap((script) => script.matches ?? []) ?? [];
+    const pageHook = hbo.web_accessible_resources?.find((entry) => entry.resources?.includes('page-hook.js'));
+
+    expect(new Set(pageHook?.matches)).toEqual(new Set(contentMatches));
   });
 
   it('runs only the Netflix page hook in the MAIN world', () => {

@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unified HBO Max and Netflix subtitle selection around a three-column audio, primary subtitle, and secondary subtitle layout.
 - Kept Netflix second-track selection exclusively in the injected native-menu column instead of duplicating it in the popup.
 
+### Fixed
+
+- Restored the HBO Max extension after the player moved from `play.hbomax.com` to `www.hbomax.com` by running on both hosts ([#1](https://github.com/MultiSub/MultiSub/issues/1)).
+
 ## [0.1.1] - 2026-08-10
 
 ### Changed
