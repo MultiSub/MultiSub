@@ -1,12 +1,12 @@
 # Privacy Policy for MultiSub
 
-Last updated: August 10, 2026
+Last updated: January 1, 2027
 
 MultiSub provides two independently packaged browser extensions that display a second official subtitle track during HBO Max or Netflix playback. It is not affiliated with, endorsed by, or sponsored by Netflix, Max, HBO, Warner Bros. Discovery, or their affiliates.
 
 ## Data processed by the extension
 
-To provide dual subtitles, the relevant extension runs only on `https://play.hbomax.com/` or `https://www.netflix.com/` and locally processes:
+To provide dual subtitles, the relevant extension runs only on `https://www.hbomax.com/`, `https://play.hbomax.com/`, or `https://www.netflix.com/` and locally processes:
 
 - playback manifests, official subtitle-track metadata, and active player-session track metadata;
 - subtitle text and timing data for the subtitle tracks selected by the user;
