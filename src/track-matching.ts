@@ -37,16 +37,11 @@ export function tracksWithNativeLabels(
 export function trackForNativeSubtitleLabel(
   sourceTracks: SubtitleTrack[],
   nativeLabel: string,
+  nativeLabels: string[] = [nativeLabel],
 ): SubtitleTrack | undefined {
-  const languageKey = labelLanguageKey(nativeLabel);
-  if (languageKey === undefined) {
-    const exactMatches = sourceTracks.filter(
-      (track) => track.label === nativeLabel || simplifiedTrackLabel(track) === nativeLabel,
-    );
-    return exactMatches.length === 1 ? exactMatches[0] : undefined;
-  }
-
-  const sameLanguageTracks = sourceTracks.filter((track) => trackLanguageKey(track.language) === languageKey);
+  // The manifest also lists forced-narrative tracks, which HBO's menu never offers.
+  const selectableTracks = sourceTracks.filter((track) => !isForcedLabel(track.label));
+  const sameLanguageTracks = tracksInNativeLanguage(selectableTracks, nativeLabel, nativeLabels);
   const nativeWantsClosedCaptions = isClosedCaptionLabel(nativeLabel);
   const matchingKind = sameLanguageTracks.filter(
     (track) => isClosedCaptionLabel(track.label) === nativeWantsClosedCaptions,
@@ -64,6 +59,49 @@ export function trackForNativeSubtitleLabel(
   // CC/SDH marker. Multiple ambiguous tracks must leave HBO's native caption
   // renderer active instead of hiding it for the wrong track.
   return sameLanguageTracks.length === 1 ? sameLanguageTracks[0] : undefined;
+}
+
+function tracksInNativeLanguage(
+  sourceTracks: SubtitleTrack[],
+  nativeLabel: string,
+  nativeLabels: string[],
+): SubtitleTrack[] {
+  const languageKey = labelLanguageKey(nativeLabel);
+  if (languageKey !== undefined) {
+    return sourceTracks.filter((track) => trackLanguageKey(track.language) === languageKey);
+  }
+
+  const nativeName = languageNameWords(nativeLabel);
+  const exactMatches = sourceTracks.filter((track) => isNamedExactly(track, nativeName));
+  if (exactMatches.length > 0) {
+    return exactMatches;
+  }
+
+  // HBO drops qualifiers that are not needed in its menu ("French" for fr-FR),
+  // but "Portuguese" must not claim the track listed as "Portuguese (Brazil)".
+  const otherNativeNames = nativeLabels.filter((label) => label !== nativeLabel).map(languageNameWords);
+  return sourceTracks.filter((track) => {
+    const trackName = languageNameWords(formatLanguage(track.language, 'standard'));
+    return (
+      (isSubset(nativeName, trackName) || isSubset(trackName, nativeName)) &&
+      !otherNativeNames.some((otherName) => isNamedExactly(track, otherName))
+    );
+  });
+}
+
+function isNamedExactly(track: SubtitleTrack, nativeName: Set<string>): boolean {
+  return [formatLanguage(track.language, 'standard'), track.label]
+    .map(languageNameWords)
+    .some((trackName) => trackName.size === nativeName.size && isSubset(trackName, nativeName));
+}
+
+function languageNameWords(name: string): Set<string> {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  return new Set(words.filter((word) => word !== '' && word !== 'cc' && word !== 'sdh'));
+}
+
+function isSubset(subset: Set<string>, superset: Set<string>): boolean {
+  return subset.size > 0 && Array.from(subset).every((word) => superset.has(word));
 }
 
 function shouldUseNativeDisplayLabel(track: SubtitleTrack, nativeLabel: string): boolean {
@@ -143,13 +181,17 @@ function isClosedCaptionLabel(label: string): boolean {
   return /\b(?:cc|sdh)\b/i.test(label);
 }
 
+function isForcedLabel(label: string): boolean {
+  return /\bforced\b/i.test(label);
+}
+
 function isUuid(value: string): boolean {
   return /^[{]?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}[}]?$/i.test(value.trim());
 }
 
-function formatLanguage(language: string): string {
+function formatLanguage(language: string, languageDisplay: 'dialect' | 'standard' = 'dialect'): string {
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(language) ?? language;
+    return new Intl.DisplayNames(['en'], { type: 'language', languageDisplay }).of(language) ?? language;
   } catch {
     return language;
   }
