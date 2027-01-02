@@ -643,7 +643,9 @@ function nativeSelectedSubtitleLabel(): string | null | undefined {
 }
 
 function trackForNativeSubtitleLabel(nativeLabel: string): SubtitleTrack | undefined {
-  return matchNativeSubtitleTrack(tracks, nativeLabel);
+  const subtitlesGroup = findNativeSubtitlesGroup();
+  const nativeLabels = subtitlesGroup === undefined ? [nativeLabel] : nativeSubtitleLabels(subtitlesGroup);
+  return matchNativeSubtitleTrack(tracks, nativeLabel, nativeLabels);
 }
 
 function updatePrimaryModeState(): void {
@@ -1115,12 +1117,10 @@ function syncOverlayHost(): void {
 
   if (shouldStackLowerSubtitles()) {
     const stack = ensureBottomStack(host);
-    if (primaryOverlay !== undefined && overlay !== undefined) {
-      stack.append(primaryOverlay, overlay);
-    } else if (primaryOverlay !== undefined) {
-      stack.append(primaryOverlay);
-    } else if (overlay !== undefined) {
-      stack.append(overlay);
+    const stackedOverlays = [primaryOverlay, overlay].filter((element) => element !== undefined);
+    // This runs every frame. Re-appending settled overlays would keep waking the menu observer.
+    if (stackedOverlays.some((element, index) => stack.children[index] !== element)) {
+      stack.append(...stackedOverlays);
     }
     return;
   }

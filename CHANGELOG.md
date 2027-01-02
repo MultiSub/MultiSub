@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Restored `Matched style` on HBO Max for main subtitles whose menu name differs from the manifest (such as French, German, Japanese, Portuguese, and Spanish) or whose language also has a forced track (such as Thai).
+- Stopped `Matched style` from re-running the HBO Max menu integration continuously while both subtitles share the lower area.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added
