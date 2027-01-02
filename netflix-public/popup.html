@@ -35,8 +35,13 @@
       <section class="panel" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading">Subtitle Look</h2>
 
-        <div class="preview-stage" aria-hidden="true">
-          <div class="subtitle-preview" data-preview>Subtitle preview</div>
+        <div class="preview-stage" data-preview="screen" aria-hidden="true">
+          <div class="preview-picture" data-preview="picture"></div>
+          <div class="preview-lines" data-preview="upper"></div>
+          <div class="preview-lines" data-preview="lower">
+            <div class="subtitle-preview subtitle-preview--primary" data-preview="primary" data-matched-style-only hidden>Main subtitle</div>
+            <div class="subtitle-preview" data-preview="secondary">Second subtitle</div>
+          </div>
         </div>
 
         <div class="choice-control">
@@ -47,11 +52,19 @@
           </div>
         </div>
 
+        <div class="range-control" data-matched-style-only hidden>
+          <label class="control-row" for="primaryTextScale">
+            <span>Main text size</span>
+            <output data-value-for="primaryTextScale"></output>
+          </label>
+          <input id="primaryTextScale" name="primaryTextScale" type="range" min="0.5" max="2.5" step="0.05">
+        </div>
+
         <label class="control-row" for="secondaryTextScale">
-          <span>Text size</span>
+          <span>Second text size</span>
           <output data-value-for="secondaryTextScale"></output>
         </label>
-        <input id="secondaryTextScale" name="secondaryTextScale" type="range" min="0.7" max="1.6" step="0.05">
+        <input id="secondaryTextScale" name="secondaryTextScale" type="range" min="0.5" max="2.5" step="0.05">
 
         <label class="control-row" for="secondaryTextStroke">
           <span>Readable outline</span>

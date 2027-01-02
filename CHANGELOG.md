@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added separate text sizes for the main and second subtitles in `Matched style`, in both popups.
+- The popup preview now shows where the subtitles sit on the screen, and stays in view while you adjust the sliders.
+
+### Changed
+
+- Widened the text size range from 70%-160% to 50%-250%.
+- HBO Max subtitles are now positioned by the visible picture instead of the whole window.
+- Widened the HBO Max screen position range, from the edge of the screen up to the middle of the picture.
+- Netflix subtitles now follow the whole screen position range on tall screens, where the upper end used to have no effect.
+- Declared the minimum Chrome version each extension needs: 105 for HBO Max and 111 for Netflix.
+
+### Fixed
+
+- HBO Max subtitles no longer cover the progress bar, its preview image, or the audio and subtitle menu. They move up while the player controls are on screen.
+- HBO Max selects your second language again after a title that does not offer it, instead of staying off until the page is reloaded.
+- Lines from the previous HBO Max episode no longer appear while the next episode's second subtitle loads.
+- HBO Max retries a subtitle segment that fails to download, instead of dropping the whole track.
+- Choosing the same second Netflix language again retries it after a failed load.
+- Stopped `Matched style` from re-inserting both Netflix subtitles on every frame.
+- Text direction marks in WebVTT subtitles are applied instead of shown as `&lrm;` and `&rlm;`.
+
 ## [0.2.1] - 2027-01-02
 
 ### Fixed

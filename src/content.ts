@@ -1,7 +1,15 @@
 import { MESSAGE_SOURCE, type ContentToPageMessage, type PageToContentMessage, type SubtitleCue, type SubtitleTrack } from './messages';
 import {
+  pictureBox,
+  subtitleFontSizePx,
+  subtitlePlacement,
+  type PlayerGeometry,
+  type SubtitlePlacement,
+} from './picture-layout';
+import {
   DEFAULT_SUBTITLE_SETTINGS,
   SETTINGS_STORAGE_KEY,
+  renderedPrimaryTextScale,
   sanitizeSubtitleSettings,
   subtitleFontFamilyCss,
   type SubtitleSettings,
@@ -30,7 +38,7 @@ interface ActiveMenuIntegration {
 const STORAGE_KEYS: (keyof StoredSelection)[] = ['secondaryTrackId', 'secondaryLanguage'];
 const DEBUG_SNAPSHOT_ID = 'hbo-dual-sub-debug';
 const DEBUG_SNAPSHOT_INTERVAL_MS = 250;
-const PRIMARY_SUBTITLE_SCALE_MULTIPLIER = 1.16;
+const PLAYER_GEOMETRY_INTERVAL_MS = 100;
 const SUBTITLE_TIME_JUMP_RESET_SECONDS = 1;
 
 let tracks: SubtitleTrack[] = [];
@@ -44,12 +52,13 @@ let bottomStack: HTMLDivElement | undefined;
 let storedSelectionPromise: Promise<StoredSelection> | undefined;
 let storedSettingsPromise: Promise<SubtitleSettings> | undefined;
 let subtitleSettings: SubtitleSettings = DEFAULT_SUBTITLE_SETTINGS;
-let restoredStoredSelection = false;
 let animationStarted = false;
 let currentCueText = '';
 let currentPrimaryCueText = '';
 let heldSecondaryOverlayHeight = 0;
 let heldSecondaryOverlayForPrimaryText: string | null = null;
+let playerGeometry: PlayerGeometry | undefined;
+let lastGeometryCheckAt = 0;
 let trackedSubtitleVideo: HTMLVideoElement | undefined;
 let lastSubtitleVideoTime: number | undefined;
 let menuRenderQueued = false;
@@ -131,12 +140,22 @@ function installMessageListener(): void {
           applyOverlaySettings();
           clearPrimaryOverlay();
         }
+        if (
+          selectedTrackId !== null &&
+          didSubtitleTrackChange(
+            tracks.find((track) => track.id === selectedTrackId),
+            event.data.tracks.find((track) => track.id === selectedTrackId),
+          )
+        ) {
+          cues = [];
+          clearOverlay();
+        }
         tracks = event.data.tracks;
-        void restoreSelectionFromStorage();
         syncPrimaryTrackFromNative();
         if (selectedTrackId !== null && !tracks.some((track) => track.id === selectedTrackId)) {
           selectSecondaryTrack(null, { persist: false });
         }
+        void restoreSelectionFromStorage();
         queueMenuRender();
         publishDebugSnapshot();
         break;
@@ -162,21 +181,15 @@ function installMessageListener(): void {
   });
 }
 
+/** Runs for every title, because one without the preferred language leaves nothing selected. */
 async function restoreSelectionFromStorage(): Promise<void> {
-  if (restoredStoredSelection || tracks.length === 0) {
+  if (selectedTrackId !== null || tracks.length === 0) {
     return;
   }
 
   const storedSelection = await loadStoredSelection();
   await loadStoredSettings();
-  restoredStoredSelection = true;
-
-  if (!Object.hasOwn(storedSelection, 'secondaryTrackId')) {
-    return;
-  }
-
-  if (storedSelection.secondaryTrackId === null) {
-    selectSecondaryTrack(null, { persist: false });
+  if (selectedTrackId !== null || storedSelection.secondaryTrackId == null) {
     return;
   }
 
@@ -667,6 +680,7 @@ function updateNativeCaptionVisibility(): void {
 }
 
 function persistSelection(selection: StoredSelection): void {
+  storedSelectionPromise = Promise.resolve(selection);
   try {
     void chrome.storage.local.set(selection);
   } catch (error) {
@@ -682,6 +696,7 @@ function startSubtitleLoop(): void {
   animationStarted = true;
 
   const tick = () => {
+    syncPlayerGeometryThrottled();
     syncSubtitleToVideo();
     window.requestAnimationFrame(tick);
   };
@@ -802,7 +817,8 @@ function updateOverlay(
   }
 
   if (preserveLowerSlot && text.trim() === '' && currentCueText.trim() !== '') {
-    const previousHeight = overlay.getBoundingClientRect().height;
+    // The computed height is unaffected by the player's transform, like the style it is written back to.
+    const previousHeight = Number.parseFloat(getComputedStyle(overlay).height);
     if (Number.isFinite(previousHeight) && previousHeight > 0) {
       heldSecondaryOverlayHeight = previousHeight;
       heldSecondaryOverlayForPrimaryText = options.upperText ?? null;
@@ -1083,30 +1099,81 @@ function ensurePrimaryOverlay(): void {
 function applyOverlaySettings(): void {
   resetSecondaryLayoutPlaceholder();
   syncOverlayHost();
+  applyOverlayStyles();
+}
 
-  const baseBottom = subtitleSettings.secondaryBottomVh;
-  const stackLowerSubtitles = shouldStackLowerSubtitles();
-  const primaryBottom = baseBottom;
-  const secondaryPosition =
-    subtitleSettings.secondarySubtitlePlacement === 'top'
-      ? { edge: 'top' as const, vh: baseBottom }
-      : {
-          edge: 'bottom' as const,
-          vh: baseBottom,
-        };
+function applyOverlayStyles(): void {
+  const placement = currentPlacement();
 
   if (overlay !== undefined) {
-    applyTextOverlaySettings(overlay, secondaryPosition, subtitleSettings.secondaryTextScale);
+    applyTextOverlaySettings(overlay, subtitleSettings.secondaryTextScale);
+    applyOverlayPlacement(overlay, placement, subtitleSettings.secondarySubtitlePlacement);
   }
 
   if (primaryOverlay !== undefined) {
-    applyTextOverlaySettings(primaryOverlay, { edge: 'bottom', vh: primaryBottom }, primarySubtitleTextScale());
+    applyTextOverlaySettings(primaryOverlay, renderedPrimaryTextScale(subtitleSettings));
+    applyOverlayPlacement(primaryOverlay, placement, 'bottom');
   }
 
   if (bottomStack !== undefined) {
-    bottomStack.style.bottom = `clamp(72px, ${baseBottom.toFixed(1)}vh, 260px)`;
-    bottomStack.hidden = !stackLowerSubtitles;
+    applyOverlayPlacement(bottomStack, placement, 'bottom');
+    bottomStack.hidden = !shouldStackLowerSubtitles();
   }
+}
+
+function currentPlacement(): SubtitlePlacement {
+  playerGeometry ??= measurePlayerGeometry();
+  return subtitlePlacement(playerGeometry, subtitleSettings.secondaryBottomVh);
+}
+
+function syncPlayerGeometryThrottled(): void {
+  const now = window.performance.now();
+  if (now - lastGeometryCheckAt < PLAYER_GEOMETRY_INTERVAL_MS) {
+    return;
+  }
+
+  lastGeometryCheckAt = now;
+  const geometry = measurePlayerGeometry();
+  if (JSON.stringify(geometry) !== JSON.stringify(playerGeometry)) {
+    playerGeometry = geometry;
+    applyOverlayStyles();
+  }
+}
+
+function measurePlayerGeometry(): PlayerGeometry {
+  const player = playerContainer();
+  const inPlayer = player !== null && overlayHost() === player;
+  const frame = inPlayer
+    ? player.getBoundingClientRect()
+    : new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  // Rectangles include any scale transform on the player, which then also applies to the subtitles inside it.
+  const scale = (inPlayer && frame.width / player.offsetWidth) || 1;
+  const frameHeight = frame.height / scale;
+  const video = document.querySelector('video');
+  const videoRect = video?.getBoundingClientRect();
+  if (video === null || videoRect === undefined || videoRect.width === 0 || videoRect.height === 0) {
+    return { picture: { left: 0, top: 0, width: frame.width / scale, height: frameHeight }, frameHeight };
+  }
+
+  const element = {
+    left: (videoRect.left - frame.left) / scale,
+    top: (videoRect.top - frame.top) / scale,
+    width: videoRect.width / scale,
+    height: videoRect.height / scale,
+  };
+  const controlsTop = visiblePlayerControlsTop();
+  return {
+    picture: pictureBox(element, video.videoWidth, video.videoHeight, getComputedStyle(video).objectFit),
+    frameHeight,
+    controlsTop: controlsTop === undefined ? undefined : (controlsTop - frame.top) / scale,
+  };
+}
+
+function visiblePlayerControlsTop(): number | undefined {
+  const tops = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="control_footer"]'))
+    .filter((footer) => footer.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+    .map((footer) => footer.getBoundingClientRect().top);
+  return tops.length === 0 ? undefined : Math.min(...tops);
 }
 
 function syncOverlayHost(): void {
@@ -1118,20 +1185,20 @@ function syncOverlayHost(): void {
   if (shouldStackLowerSubtitles()) {
     const stack = ensureBottomStack(host);
     const stackedOverlays = [primaryOverlay, overlay].filter((element) => element !== undefined);
-    // This runs every frame. Re-appending settled overlays would keep waking the menu observer.
+    // This runs every frame. Re-inserting settled overlays would keep waking the menu observer.
     if (stackedOverlays.some((element, index) => stack.children[index] !== element)) {
-      stack.append(...stackedOverlays);
+      stack.replaceChildren(...stackedOverlays);
     }
     return;
   }
 
   resetSecondaryLayoutPlaceholder();
-  if (primaryOverlay !== undefined && primaryOverlay.parentElement !== host) {
-    host.append(primaryOverlay);
+  if (primaryOverlay !== undefined) {
+    attachToHost(primaryOverlay, host);
   }
 
-  if (overlay !== undefined && overlay.parentElement !== host) {
-    host.append(overlay);
+  if (overlay !== undefined) {
+    attachToHost(overlay, host);
   }
 
   if (bottomStack !== undefined) {
@@ -1139,17 +1206,34 @@ function syncOverlayHost(): void {
   }
 }
 
+function attachToHost(element: HTMLElement, host: HTMLElement): void {
+  const video = host.querySelector(':scope > video:last-of-type');
+  const isAfterVideo =
+    video === null || (video.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  if (element.parentElement === host && isAfterVideo) {
+    return;
+  }
+
+  // Right after the video, so HBO's controls, previews, and menus stay above the subtitles.
+  host.insertBefore(element, video?.nextSibling ?? null);
+}
+
+function playerContainer(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-testid="playerContainer"]:has(> video)');
+}
+
 function overlayHost(): HTMLElement | null {
   const fullscreenElement = document.fullscreenElement;
+  const player = playerContainer();
+  if (player !== null && (fullscreenElement === null || fullscreenElement.contains(player))) {
+    return player;
+  }
+
   if (fullscreenElement instanceof HTMLElement && !(fullscreenElement instanceof HTMLVideoElement)) {
     return fullscreenElement;
   }
 
   return document.body;
-}
-
-function primarySubtitleTextScale(): number {
-  return subtitleSettings.secondaryTextScale * PRIMARY_SUBTITLE_SCALE_MULTIPLIER;
 }
 
 function shouldStackLowerSubtitles(): boolean {
@@ -1165,32 +1249,32 @@ function ensureBottomStack(host: HTMLElement): HTMLDivElement {
     bottomStack = document.createElement('div');
     bottomStack.className = 'hbo-dual-sub-stack';
     bottomStack.dataset.hboDualSubStack = 'true';
+    applyOverlayPlacement(bottomStack, currentPlacement(), 'bottom');
   }
 
-  if (bottomStack.parentElement !== host) {
-    host.append(bottomStack);
-  }
+  attachToHost(bottomStack, host);
 
   bottomStack.hidden = false;
   return bottomStack;
 }
 
-function applyTextOverlaySettings(
+function applyOverlayPlacement(
   element: HTMLElement,
-  position: { edge: 'top' | 'bottom'; vh: number },
-  textScale: number,
+  placement: SubtitlePlacement,
+  edge: 'top' | 'bottom',
 ): void {
+  element.style.left = `${placement.center}px`;
+  element.style.width = `${placement.width}px`;
+  element.style.top = edge === 'top' ? `${placement.top}px` : 'auto';
+  element.style.bottom = edge === 'bottom' ? `${placement.bottom}px` : 'auto';
+}
+
+function applyTextOverlaySettings(element: HTMLElement, textScale: number): void {
+  const pictureWidth = playerGeometry?.picture.width ?? window.innerWidth;
   element.style.color = subtitleSettings.secondaryTextColor;
   element.style.opacity = subtitleSettings.secondaryTextOpacity.toFixed(2);
-  element.style.fontSize = `clamp(${Math.round(20 * textScale)}px, ${(2.1 * textScale).toFixed(2)}vw, ${Math.round(36 * textScale)}px)`;
+  element.style.fontSize = `${subtitleFontSizePx(pictureWidth, textScale)}px`;
   element.style.fontFamily = subtitleFontFamilyCss(subtitleSettings.subtitleFontFamily);
-  if (position.edge === 'top') {
-    element.style.top = `clamp(56px, ${position.vh.toFixed(1)}vh, 220px)`;
-    element.style.bottom = 'auto';
-  } else {
-    element.style.top = 'auto';
-    element.style.bottom = `clamp(72px, ${position.vh.toFixed(1)}vh, 260px)`;
-  }
   element.style.webkitTextStrokeWidth = `${subtitleSettings.secondaryTextStroke.toFixed(2)}px`;
 }
 

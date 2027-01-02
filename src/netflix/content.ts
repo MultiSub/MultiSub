@@ -10,6 +10,7 @@ import {
   DEFAULT_SUBTITLE_SETTINGS,
   NETFLIX_SELECTION_STORAGE_KEY,
   NETFLIX_SETTINGS_STORAGE_KEY,
+  renderedPrimaryTextScale,
   sanitizeSubtitleSettings,
   subtitleFontFamilyCss,
   type SubtitleSettings,
@@ -26,7 +27,6 @@ import {
 
 const DEBUG_SNAPSHOT_ID = 'netflix-dual-sub-debug';
 const DEBUG_SNAPSHOT_INTERVAL_MS = 250;
-const PRIMARY_SUBTITLE_SCALE_MULTIPLIER = 1.16;
 const SUBTITLE_TIME_JUMP_RESET_SECONDS = 1;
 
 let activeMediaId: string | null = null;
@@ -201,7 +201,8 @@ function selectSecondaryTrack(
   options: { force?: boolean; persist?: boolean } = {},
 ): void {
   const validTrackId = trackId !== null && tracks.some((track) => track.id === trackId) ? trackId : null;
-  if (!options.force && selectedTrackId === validTrackId) {
+  // Choosing the same language again retries it when its subtitles failed to load.
+  if (!options.force && selectedTrackId === validTrackId && (validTrackId === null || cues.length > 0)) {
     return;
   }
 
@@ -833,8 +834,10 @@ function syncOverlayHost(): void {
   }
   if (shouldStackLowerSubtitles()) {
     const stack = ensureBottomStack(host);
-    if (primaryOverlay !== undefined && overlay !== undefined) {
-      stack.append(primaryOverlay, overlay);
+    const stackedOverlays = [primaryOverlay, overlay].filter((element) => element !== undefined);
+    // This runs every frame. Re-inserting settled overlays would keep waking the menu observer.
+    if (stackedOverlays.some((element, index) => stack.children[index] !== element)) {
+      stack.replaceChildren(...stackedOverlays);
     }
     return;
   }
@@ -888,11 +891,11 @@ function applyOverlaySettings(): void {
     applyTextOverlaySettings(
       primaryOverlay,
       { edge: 'bottom', vh: base },
-      subtitleSettings.secondaryTextScale * PRIMARY_SUBTITLE_SCALE_MULTIPLIER,
+      renderedPrimaryTextScale(subtitleSettings),
     );
   }
   if (bottomStack !== undefined) {
-    bottomStack.style.bottom = `clamp(72px, ${base.toFixed(1)}vh, 260px)`;
+    bottomStack.style.bottom = `max(72px, ${base.toFixed(1)}vh)`;
     bottomStack.hidden = !shouldStackLowerSubtitles();
   }
 }
@@ -907,11 +910,11 @@ function applyTextOverlaySettings(
   element.style.fontFamily = subtitleFontFamilyCss(subtitleSettings.subtitleFontFamily);
   element.style.fontSize = `clamp(${Math.round(20 * textScale)}px, ${(2.1 * textScale).toFixed(2)}vw, ${Math.round(36 * textScale)}px)`;
   if (position.edge === 'top') {
-    element.style.top = `clamp(56px, ${position.vh.toFixed(1)}vh, 220px)`;
+    element.style.top = `max(56px, ${position.vh.toFixed(1)}vh)`;
     element.style.bottom = 'auto';
   } else {
     element.style.top = 'auto';
-    element.style.bottom = `clamp(72px, ${position.vh.toFixed(1)}vh, 260px)`;
+    element.style.bottom = `max(72px, ${position.vh.toFixed(1)}vh)`;
   }
   element.style.webkitTextStrokeWidth = `${subtitleSettings.secondaryTextStroke.toFixed(2)}px`;
 }

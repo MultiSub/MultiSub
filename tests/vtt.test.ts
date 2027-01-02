@@ -60,6 +60,16 @@ keep me
 
     expect(cues).toEqual([]);
   });
+
+  it('decodes text direction marks instead of showing them', () => {
+    const cues = parseWebVtt(`WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+&rlm;abc&lrm; &amp; def
+`);
+
+    expect(cues.map((cue) => cue.text)).toEqual(['\u200fabc\u200e & def']);
+  });
 });
 
 describe('parseSegmentedWebVtt', () => {

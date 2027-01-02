@@ -5,8 +5,7 @@
   bottom: clamp(88px, 12vh, 154px);
   z-index: 2147483646;
   box-sizing: border-box;
-  width: min(92vw, 1180px);
-  max-height: 28vh;
+  width: 92vw;
   padding: 0 2vw;
   border: 0;
   background: transparent !important;
@@ -47,7 +46,7 @@
   display: flex;
   flex-direction: column;
   gap: clamp(4px, 0.6vh, 10px);
-  width: min(92vw, 1180px);
+  width: 92vw;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -58,8 +57,7 @@
   right: auto;
   top: auto !important;
   bottom: auto !important;
-  width: 100%;
-  max-height: none;
+  width: 100% !important;
   transform: none;
 }
 
@@ -177,7 +175,6 @@ html[data-netflix-dual-sub-primary-mode='plugin'] video::cue {
   .netflix-dual-sub-overlay {
     bottom: clamp(76px, 11vh, 126px);
     width: min(96vw, 640px);
-    max-height: 32vh;
     font-size: clamp(18px, 5vw, 28px);
   }
 

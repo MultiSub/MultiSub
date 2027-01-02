@@ -6,6 +6,8 @@ import { parseSegmentedWebVttWithTiming, type SegmentedWebVttTiming, type VttSeg
 
 const MANIFEST_DEBUG_ID = 'hbo-dual-sub-manifest-debug';
 const TRACK_DEBUG_ID = 'hbo-dual-sub-track-debug';
+const SEGMENT_FETCH_ATTEMPTS = 3;
+const SEGMENT_RETRY_DELAY_MS = 500;
 
 declare global {
   interface Window {
@@ -137,12 +139,8 @@ function installPageHook(): void {
     try {
       const trackSegments = segmentsForTrack(track);
       const segments = await mapWithConcurrency(trackSegments, 8, async (segment): Promise<VttSegmentInput> => {
-        const response = await originalFetch(segment.url);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status} for ${segment.url}`);
-        }
         return {
-          text: await response.text(),
+          text: await fetchSegmentText(segment.url),
           duration: segment.duration,
           presentationTime: segment.presentationTime,
           mediaTime: segment.mediaTime,
@@ -163,6 +161,24 @@ function installPageHook(): void {
       if (version === state.loadVersion) {
         postError(`Unable to load secondary subtitles: ${messageFromError(error)}`);
         postCues(trackId, [], slot);
+      }
+    }
+  }
+
+  /** Retries, because one missing segment would otherwise drop the whole track. */
+  async function fetchSegmentText(url: string): Promise<string> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const response = await originalFetch(url);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} for ${url}`);
+        }
+        return await response.text();
+      } catch (error) {
+        if (attempt === SEGMENT_FETCH_ATTEMPTS) {
+          throw error;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, SEGMENT_RETRY_DELAY_MS * attempt));
       }
     }
   }

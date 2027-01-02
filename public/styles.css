@@ -5,8 +5,7 @@
   bottom: clamp(104px, 13vh, 166px);
   z-index: 2147483646;
   box-sizing: border-box;
-  width: min(92vw, 1180px);
-  max-height: 28vh;
+  width: 92vw;
   padding: 0 2vw;
   border: 0;
   background: transparent !important;
@@ -29,6 +28,20 @@
   white-space: pre-wrap;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .hbo-dual-sub-overlay,
+  .hbo-dual-sub-stack {
+    transition: bottom 150ms ease-out;
+  }
+}
+
+/* Inside the player the subtitles sit between the video and HBO's own controls. */
+[data-testid='playerContainer'] > .hbo-dual-sub-overlay,
+[data-testid='playerContainer'] > .hbo-dual-sub-stack {
+  position: absolute;
+  z-index: auto;
+}
+
 .hbo-dual-sub-overlay:empty {
   display: none;
 }
@@ -47,7 +60,7 @@
   display: flex;
   flex-direction: column;
   gap: clamp(4px, 0.6vh, 10px);
-  width: min(92vw, 1180px);
+  width: 92vw;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -58,8 +71,7 @@
   right: auto;
   top: auto !important;
   bottom: auto !important;
-  width: 100%;
-  max-height: none;
+  width: 100% !important;
   transform: none;
 }
 
@@ -262,7 +274,6 @@ video::cue {
   .hbo-dual-sub-overlay {
     bottom: clamp(86px, 12vh, 134px);
     width: min(96vw, 640px);
-    max-height: 32vh;
     font-size: clamp(18px, 5vw, 28px);
   }
 

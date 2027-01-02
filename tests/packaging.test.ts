@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MAX_TEXT_SCALE, MIN_TEXT_SCALE } from '../src/settings';
 
 interface ContentScriptManifest {
   js?: string[];
@@ -9,6 +10,7 @@ interface ContentScriptManifest {
 
 interface ExtensionManifest {
   content_scripts?: ContentScriptManifest[];
+  minimum_chrome_version?: string;
   name?: string;
   web_accessible_resources?: Array<{ matches?: string[]; resources?: string[] }>;
 }
@@ -54,10 +56,43 @@ describe('independent extension packaging', () => {
     );
   });
 
+  it('keeps browsers that lack the APIs in use on an older version', () => {
+    // :has() and checkVisibility() on HBO Max, MAIN-world content scripts on Netflix.
+    expect(Number(hbo.minimum_chrome_version)).toBeGreaterThanOrEqual(105);
+    expect(Number(netflix.minimum_chrome_version)).toBeGreaterThanOrEqual(111);
+  });
+
+  it('never caps the height of a subtitle, which would push it over the other one', () => {
+    for (const [styles, name] of [
+      [readText('../public/styles.css'), 'hbo-dual-sub-overlay'],
+      [readText('../netflix-public/styles.css'), 'netflix-dual-sub-overlay'],
+    ]) {
+      const overlayRules = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector.includes(`.${name}`));
+      expect(overlayRules.length).toBeGreaterThan(1);
+      expect(overlayRules.some(([, , body]) => body.includes('max-height'))).toBe(false);
+    }
+  });
+
   it('offers the same font-family choices in both popups', () => {
     for (const popup of [readText('../public/popup.html'), readText('../netflix-public/popup.html')]) {
       expect(popup).toContain('data-font-family="sans-serif"');
       expect(popup).toContain('data-font-family="serif"');
+    }
+  });
+
+  it('offers the full, separate text size ranges in both popups', () => {
+    for (const popup of [readText('../public/popup.html'), readText('../netflix-public/popup.html')]) {
+      for (const name of ['primaryTextScale', 'secondaryTextScale']) {
+        expect(popup).toContain(`name="${name}" type="range" min="${MIN_TEXT_SCALE}" max="${MAX_TEXT_SCALE}"`);
+      }
+    }
+  });
+
+  it('previews position and both subtitles in both popups', () => {
+    for (const popup of [readText('../public/popup.html'), readText('../netflix-public/popup.html')]) {
+      for (const name of ['screen', 'picture', 'upper', 'lower', 'primary', 'secondary']) {
+        expect(popup).toContain(`data-preview="${name}"`);
+      }
     }
   });
 

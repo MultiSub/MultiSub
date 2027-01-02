@@ -18,7 +18,7 @@ Each extension has its own manifest, storage, popup, content scripts, and build 
 - Remembers the preferred second language and distinguishes regular, CC/SDH, and forced tracks.
 - Supports top or bottom placement for the second subtitle.
 - Includes a matched-style mode that renders the selected main subtitle through the extension too.
-- Provides local controls for sans-serif or serif font, size, outline, opacity, color, and vertical position.
+- Provides local controls for sans-serif or serif font, size, outline, opacity, color, and vertical position, with separate main and second subtitle sizes in `Matched style`.
 - Keeps overlays inside the active fullscreen player.
 - Publishes a local debug snapshot for subtitle timing investigations.
 

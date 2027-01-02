@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SUBTITLE_SETTINGS,
   isSubtitleFontFamily,
+  renderedPrimaryTextScale,
   sanitizeSubtitleSettings,
   subtitleFontFamilyCss,
 } from '../src/settings';
@@ -16,18 +17,37 @@ describe('sanitizeSubtitleSettings', () => {
       secondaryTextScale: 99,
       secondaryTextStroke: -2,
       secondaryTextOpacity: 0.1,
-      secondaryBottomVh: 30,
+      secondaryBottomVh: 99,
       secondaryLanguageMode: 'off',
     });
 
     expect(settings).toMatchObject({
-      secondaryTextScale: 1.6,
+      secondaryTextScale: 2.5,
       secondaryTextStroke: 0,
       secondaryTextOpacity: 0.35,
-      secondaryBottomVh: 24,
+      secondaryBottomVh: 50,
       subtitleFontFamily: 'sans-serif',
     });
     expect(settings).not.toHaveProperty('secondaryLanguageMode');
+  });
+
+  it('keeps the main and second text sizes independent', () => {
+    expect(sanitizeSubtitleSettings({ primaryTextScale: 0.1, secondaryTextScale: 1.8 })).toMatchObject({
+      primaryTextScale: 0.5,
+      secondaryTextScale: 1.8,
+    });
+    expect(sanitizeSubtitleSettings({ primaryTextScale: 2 })).toMatchObject({
+      primaryTextScale: 2,
+      secondaryTextScale: 1,
+    });
+  });
+
+  it('carries the old shared text size over to the main subtitle', () => {
+    expect(sanitizeSubtitleSettings({ secondaryTextScale: 1.4 }).primaryTextScale).toBe(1.4);
+  });
+
+  it('renders the main subtitle slightly larger at equal sizes', () => {
+    expect(renderedPrimaryTextScale(DEFAULT_SUBTITLE_SETTINGS)).toBeCloseTo(1.16);
   });
 
   it('accepts supported display modes', () => {

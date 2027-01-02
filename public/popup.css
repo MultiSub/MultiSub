@@ -4,6 +4,11 @@
   letter-spacing: 0;
 }
 
+/* Keeps a focused control from scrolling behind the sticky preview. */
+html {
+  scroll-padding-top: 184px;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -75,16 +80,29 @@ h2 {
   background: #1a1d24;
 }
 
+/* Stays in view while the sliders below it are adjusted. */
 .preview-stage {
-  display: grid;
-  align-items: end;
-  min-height: 82px;
-  padding: 14px 10px;
+  position: sticky;
+  top: 6px;
+  z-index: 1;
+  aspect-ratio: 16 / 9;
   border-radius: 8px;
+  outline: 6px solid #1a1d24;
+  background: #000;
+  overflow: hidden;
+}
+
+.preview-picture {
+  position: absolute;
+  inset-inline: 0;
   background:
     linear-gradient(rgb(0 0 0 / 12%), rgb(0 0 0 / 46%)),
     linear-gradient(135deg, #2f3640, #171a20 56%, #3e2f45);
-  overflow: hidden;
+}
+
+.preview-lines {
+  position: absolute;
+  inset-inline: 0;
 }
 
 .subtitle-preview {
@@ -97,6 +115,19 @@ h2 {
   text-shadow:
     rgb(0 0 0 / 86%) 0 1px 1px,
     rgb(0 0 0 / 72%) 0 0 4px;
+}
+
+.subtitle-preview--primary {
+  font-weight: 800;
+}
+
+.range-control {
+  display: grid;
+  gap: 10px;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .segmented-control {

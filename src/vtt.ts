@@ -31,9 +31,11 @@ const HTML_ENTITIES: Record<string, string> = {
   amp: '&',
   apos: "'",
   gt: '>',
+  lrm: '\u200e',
   lt: '<',
   nbsp: ' ',
   quot: '"',
+  rlm: '\u200f',
 };
 
 export function parseTimestamp(value: string): number | undefined {

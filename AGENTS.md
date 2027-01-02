@@ -96,7 +96,10 @@ Always mute the Netflix page before playback testing. Netflix may replace its `<
 - The second subtitle selection is persisted and restored when a video opens.
 - `Matched style` mode lets the extension render the primary subtitle too; native captions are hidden only after the matching official track is loaded.
 - Plugin-rendered primary subtitles stay in the lower subtitle area.
-- When both plugin-rendered subtitles are in the lower area, the primary subtitle is larger and above the second subtitle.
+- When both plugin-rendered subtitles are in the lower area, the primary subtitle is above the second subtitle and slightly larger at equal size settings.
+- Main and second text sizes are separate settings; the main size applies only in `Matched style`. Settings saved before the split reuse the old shared size for both.
+- HBO subtitles are positioned by the visible picture, not the window. Below the default position they move out into the black bar until they reach the screen edge at 0. They always move above the player controls while those are on screen.
+- HBO overlays are inserted between the video and the player's own controls, so controls, scrub previews, and menus stay above the subtitles. They fall back to the page body when the player container is missing.
 - The second subtitle can also be placed at the top.
 - The sans-serif/serif choice applies to extension-rendered subtitles, including the primary track only in `Matched style`; never restyle the site's native primary subtitle.
 - Overlay elements must be moved into the active fullscreen element so subtitles remain visible in fullscreen mode.

@@ -1,26 +1,31 @@
+import { renderSubtitlePreview } from './popup-preview';
 import {
   DEFAULT_SUBTITLE_SETTINGS,
   SETTINGS_STORAGE_KEY,
   isSubtitleFontFamily,
   sanitizeSubtitleSettings,
-  subtitleFontFamilyCss,
   type PrimarySubtitleMode,
   type SecondarySubtitlePlacement,
   type SubtitleSettings,
 } from './settings';
 
 type NumericSettingKey =
+  | 'primaryTextScale'
   | 'secondaryTextScale'
   | 'secondaryTextStroke'
   | 'secondaryTextOpacity'
   | 'secondaryBottomVh';
 
 const numericSettingKeys: NumericSettingKey[] = [
+  'primaryTextScale',
   'secondaryTextScale',
   'secondaryTextStroke',
   'secondaryTextOpacity',
   'secondaryBottomVh',
 ];
+
+// A typical wide film, so the preview shows where the picture ends and the black bars begin.
+const PREVIEW_PICTURE_RATIO = 2.2;
 
 let settings: SubtitleSettings = DEFAULT_SUBTITLE_SETTINGS;
 
@@ -114,7 +119,7 @@ function renderSettings(): void {
   }
 
   colorInput().value = settings.secondaryTextColor;
-  renderPreview();
+  renderSubtitlePreview(settings, PREVIEW_PICTURE_RATIO);
 
   for (const button of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-primary-mode]'))) {
     button.setAttribute('aria-checked', String(button.dataset.primaryMode === settings.primarySubtitleMode));
@@ -131,19 +136,6 @@ function renderSettings(): void {
     button.setAttribute('aria-checked', String(button.dataset.fontFamily === settings.subtitleFontFamily));
   }
   syncRadioTabStops();
-}
-
-function renderPreview(): void {
-  const preview = document.querySelector<HTMLElement>('[data-preview]');
-  if (preview === null) {
-    return;
-  }
-
-  preview.style.color = settings.secondaryTextColor;
-  preview.style.opacity = settings.secondaryTextOpacity.toFixed(2);
-  preview.style.fontSize = `${Math.round(18 * settings.secondaryTextScale)}px`;
-  preview.style.fontFamily = subtitleFontFamilyCss(settings.subtitleFontFamily);
-  preview.style.webkitTextStrokeWidth = `${settings.secondaryTextStroke.toFixed(2)}px`;
 }
 
 function bindSegmentedRadioKeyboard(): void {
@@ -226,6 +218,7 @@ function resetButton(): HTMLButtonElement {
 
 function formatSettingValue(key: NumericSettingKey, value: number): string {
   switch (key) {
+    case 'primaryTextScale':
     case 'secondaryTextScale':
       return `${Math.round(value * 100)}%`;
     case 'secondaryTextOpacity':
@@ -238,6 +231,9 @@ function formatSettingValue(key: NumericSettingKey, value: number): string {
 }
 
 function positionLabel(value: number): string {
+  if (value <= 0) {
+    return 'Screen edge';
+  }
   if (value <= 9) {
     return 'Lower';
   }
