@@ -1,10 +1,12 @@
-import { pictureBox, subtitlePlacement } from './picture-layout';
+import { pictureBox, separatePosition, subtitlePlacement } from './picture-layout';
 import { renderedPrimaryTextScale, subtitleFontFamilyCss, type SubtitleSettings } from './settings';
 
 // The preview is a small screen. Text is drawn larger than true scale to stay readable,
 // yet both lines still fit at the largest size.
 const PREVIEW_FONT_SIZE_PX = 10;
 const PREVIEW_STROKE_SCALE = 0.5;
+// Text sizes have limits in pixels, so the position is worked out for a picture of a usual size.
+const USUAL_PICTURE_WIDTH_PX = 1680;
 
 /** Shows the current look and position. `pictureRatio` adds the black bars a wide picture leaves. */
 export function renderSubtitlePreview(settings: SubtitleSettings, pictureRatio?: number): void {
@@ -25,7 +27,18 @@ export function renderSubtitlePreview(settings: SubtitleSettings, pictureRatio?:
   pictureElement.style.top = `${picture.top}px`;
   pictureElement.style.height = `${picture.height}px`;
 
-  const placement = subtitlePlacement({ picture, frameHeight: frame.height }, settings.secondaryBottomVh);
+  const usualPicture = {
+    width: USUAL_PICTURE_WIDTH_PX,
+    height: (picture.height / picture.width) * USUAL_PICTURE_WIDTH_PX,
+  };
+  const position =
+    rendersPrimary && settings.secondarySubtitlePlacement === 'top'
+      ? separatePosition(settings.secondaryBottomVh, usualPicture, [
+          renderedPrimaryTextScale(settings),
+          settings.secondaryTextScale,
+        ])
+      : settings.secondaryBottomVh;
+  const placement = subtitlePlacement({ picture, frameHeight: frame.height }, position);
   upperLines.style.top = `${placement.top}px`;
   lowerLines.style.bottom = `${placement.bottom}px`;
   (settings.secondarySubtitlePlacement === 'top' ? upperLines : lowerLines).append(secondary);

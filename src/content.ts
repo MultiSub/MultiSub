@@ -1,6 +1,8 @@
 import { MESSAGE_SOURCE, type ContentToPageMessage, type PageToContentMessage, type SubtitleCue, type SubtitleTrack } from './messages';
+import { findMarkedSubtitlesGroups, readNativeSubtitleOptions } from './native-menu';
 import {
   pictureBox,
+  separatePosition,
   subtitleFontSizePx,
   subtitlePlacement,
   type PlayerGeometry,
@@ -19,7 +21,8 @@ import {
   shouldPreserveLowerSubtitleSlot,
   shouldUsePluginPrimary,
 } from './subtitle-state';
-import { trackForNativeSubtitleLabel as matchNativeSubtitleTrack, tracksWithNativeLabels } from './track-matching';
+import { createTimelineOffsetTracker } from './timeline';
+import { trackForNativeSubtitleOption, tracksWithNativeLabels } from './track-matching';
 
 interface StoredSelection {
   secondaryTrackId?: string | null;
@@ -41,7 +44,10 @@ const DEBUG_SNAPSHOT_INTERVAL_MS = 250;
 const PLAYER_GEOMETRY_INTERVAL_MS = 100;
 const SUBTITLE_TIME_JUMP_RESET_SECONDS = 1;
 
+let timelineOffsetFor = createTimelineOffsetTracker();
+
 let tracks: SubtitleTrack[] = [];
+let manifestDuration: number | undefined;
 let selectedTrackId: string | null = null;
 let cues: SubtitleCue[] = [];
 let primaryTrackId: string | null = null;
@@ -151,6 +157,7 @@ function installMessageListener(): void {
           clearOverlay();
         }
         tracks = event.data.tracks;
+        manifestDuration = event.data.manifestDuration;
         syncPrimaryTrackFromNative();
         if (selectedTrackId !== null && !tracks.some((track) => track.id === selectedTrackId)) {
           selectSecondaryTrack(null, { persist: false });
@@ -160,6 +167,10 @@ function installMessageListener(): void {
         publishDebugSnapshot();
         break;
       case 'cues':
+        if (cues.length === 0 && primaryCues.length === 0) {
+          // Measure again for a title's first subtitles, because the player may have corrected its duration.
+          timelineOffsetFor = createTimelineOffsetTracker();
+        }
         if (event.data.slot === 'primary' && event.data.trackId === primaryTrackId) {
           primaryCues = event.data.cues;
           updateNativeCaptionVisibility();
@@ -501,8 +512,8 @@ function syncNativeColumnMetrics(
 }
 
 function renderSecondaryMenu(menu: HTMLElement, subtitlesGroup: HTMLElement): void {
-  const nativeSubtitleOptions = nativeSubtitleLabels(subtitlesGroup);
-  const displayTracks = tracksWithNativeLabels(tracks, nativeSubtitleOptions);
+  const nativeOptions = readNativeSubtitleOptions(subtitlesGroup).filter((option) => !option.isOff);
+  const displayTracks = tracksWithNativeLabels(tracks, nativeOptions);
   const renderKey = JSON.stringify({
     tracks: displayTracks.map((track) => [track.id, track.displayLabel]),
   });
@@ -536,12 +547,6 @@ function renderSecondaryMenu(menu: HTMLElement, subtitlesGroup: HTMLElement): vo
 
   menu.replaceChildren(heading, list);
   menu.dataset.hboDualSubRenderKey = renderKey;
-}
-
-function nativeSubtitleLabels(subtitlesGroup: HTMLElement): string[] {
-  return Array.from(subtitlesGroup.querySelectorAll<HTMLElement>('[role="radio"]'))
-    .map((radio) => (radio.getAttribute('aria-label') ?? radio.textContent ?? '').trim())
-    .filter((label) => label !== '' && !/^off$/i.test(label));
 }
 
 function createOptionButton(label: string, checked: boolean, onSelect: () => void): HTMLButtonElement {
@@ -601,6 +606,7 @@ function selectSecondaryTrack(trackId: string | null, options: { persist?: boole
   selectedTrackId = trackId;
   cues = [];
   clearOverlay();
+  applyOverlayStyles();
   sendToPage({ source: MESSAGE_SOURCE, direction: 'content-to-page', type: 'select', slot: 'secondary', trackId });
   queueMenuRender();
 
@@ -619,13 +625,15 @@ function syncPrimaryTrackFromNative(): void {
     return;
   }
 
-  const nativeLabel = nativeSelectedSubtitleLabel();
-  if (nativeLabel === undefined) {
+  const subtitlesGroup = findNativeSubtitlesGroup();
+  if (subtitlesGroup === undefined) {
     updateNativeCaptionVisibility();
     return;
   }
 
-  const track = nativeLabel === null ? undefined : trackForNativeSubtitleLabel(nativeLabel);
+  const nativeOptions = readNativeSubtitleOptions(subtitlesGroup).filter((option) => !option.isOff);
+  const selected = nativeOptions.find((option) => option.checked);
+  const track = selected === undefined ? undefined : trackForNativeSubtitleOption(tracks, selected, nativeOptions);
   selectPrimaryTrack(track?.id ?? null);
 }
 
@@ -639,26 +647,8 @@ function selectPrimaryTrack(trackId: string | null): void {
   primaryCues = [];
   clearPrimaryOverlay();
   updateNativeCaptionVisibility();
+  applyOverlayStyles();
   sendToPage({ source: MESSAGE_SOURCE, direction: 'content-to-page', type: 'select', slot: 'primary', trackId });
-}
-
-function nativeSelectedSubtitleLabel(): string | null | undefined {
-  const subtitlesGroup = findNativeSubtitlesGroup();
-  if (subtitlesGroup === undefined) {
-    return undefined;
-  }
-
-  const checked = Array.from(subtitlesGroup.querySelectorAll<HTMLElement>('[role="radio"]')).find(
-    (radio) => radio.getAttribute('aria-checked') === 'true',
-  );
-  const label = (checked?.getAttribute('aria-label') ?? checked?.textContent ?? '').trim();
-  return label === '' || /^off$/i.test(label) ? null : label;
-}
-
-function trackForNativeSubtitleLabel(nativeLabel: string): SubtitleTrack | undefined {
-  const subtitlesGroup = findNativeSubtitlesGroup();
-  const nativeLabels = subtitlesGroup === undefined ? [nativeLabel] : nativeSubtitleLabels(subtitlesGroup);
-  return matchNativeSubtitleTrack(tracks, nativeLabel, nativeLabels);
 }
 
 function updatePrimaryModeState(): void {
@@ -716,14 +706,14 @@ function syncSubtitleToVideo(): void {
 
   const currentTime = video.currentTime;
   const resetLayout = updateSubtitlePlaybackTracking(video, currentTime);
-  const activeSecondaryCues = selectedTrackId === null || cues.length === 0 ? [] : findCuesAt(currentTime, cues);
-  const activePrimaryCues =
-    primaryTrackId === null || primaryCues.length === 0 ? [] : findCuesAt(currentTime, primaryCues);
+  const cueTime = currentTime - timelineOffset(video);
+  const activeSecondaryCues = selectedTrackId === null || cues.length === 0 ? [] : findCuesAt(cueTime, cues);
+  const activePrimaryCues = primaryTrackId === null || primaryCues.length === 0 ? [] : findCuesAt(cueTime, primaryCues);
   const secondaryText = activeSubtitleText(activeSecondaryCues);
   const primaryText = activeSubtitleText(activePrimaryCues);
   const preserveLowerSlot = shouldPreserveLowerSubtitleSlot({
     activeUpperCues: activePrimaryCues,
-    currentTime,
+    currentTime: cueTime,
     heldForUpperText: heldSecondaryOverlayForPrimaryText,
     lowerSlotOccupied: currentCueText.trim() !== '' || heldSecondaryOverlayHeight > 0,
     lowerText: secondaryText,
@@ -736,6 +726,14 @@ function syncSubtitleToVideo(): void {
   updateOverlay(secondaryText, { preserveLowerSlot, upperText: primaryText });
   updatePrimaryOverlay(primaryText);
   publishDebugSnapshotThrottled();
+}
+
+/** How far the video's timeline is ahead of the manifest's, which the cue times follow. */
+function timelineOffset(video: HTMLVideoElement): number {
+  return timelineOffsetFor(
+    { element: video, source: video.currentSrc, duration: video.duration },
+    manifestDuration,
+  );
 }
 
 function updateSubtitlePlaybackTracking(video: HTMLVideoElement, currentTime: number): boolean {
@@ -902,11 +900,17 @@ function publishDebugSnapshot(): void {
   }
 
   const video = document.querySelector('video');
-  const videoTime = video instanceof HTMLVideoElement ? video.currentTime : null;
+  const offset = video === null ? 0 : timelineOffset(video);
+  const cueTime = video === null ? null : video.currentTime - offset;
+  const debugCue = (cue: SubtitleCue): SubtitleCue => ({
+    start: roundTime(cue.start + offset),
+    end: roundTime(cue.end + offset),
+    text: cue.text,
+  });
   const selectedTrack = tracks.find((track) => track.id === selectedTrackId);
   const primaryTrack = tracks.find((track) => track.id === primaryTrackId);
-  const activeCues = videoTime === null ? [] : findCuesAt(videoTime, cues);
-  const activePrimaryCues = videoTime === null ? [] : findCuesAt(videoTime, primaryCues);
+  const activeCues = cueTime === null ? [] : findCuesAt(cueTime, cues);
+  const activePrimaryCues = cueTime === null ? [] : findCuesAt(cueTime, primaryCues);
 
   debugElement.textContent = JSON.stringify({
     version: 1,
@@ -934,13 +938,14 @@ function publishDebugSnapshot(): void {
     selectedTrackId,
     cueCount: cues.length,
     activeCues: activeCues.map(debugCue),
-    nearbyCues: videoTime === null ? [] : nearbyCues(videoTime),
+    nearbyCues:
+      cueTime === null ? [] : nearbyCues(cueTime).map(({ index, ...cue }) => ({ ...debugCue(cue), index })),
     tracks: tracks.map(debugTrack),
     menu: debugMenuOptions(),
     timeline: {
-      manifestDuration: document.documentElement.dataset.hboDualSubManifestDuration ?? null,
-      videoDuration: document.documentElement.dataset.hboDualSubVideoDuration ?? null,
-      offset: document.documentElement.dataset.hboDualSubTimelineOffset ?? null,
+      manifestDuration: manifestDuration ?? null,
+      videoDuration: video !== null && Number.isFinite(video.duration) ? roundTime(video.duration) : null,
+      offset,
     },
   });
 }
@@ -995,14 +1000,6 @@ function visibleNativeCaptionElements(selector: string): HTMLElement[] {
 
 function normalizedElementText(element: HTMLElement): string {
   return (element.textContent ?? '').replace(/\s+/g, ' ').trim();
-}
-
-function debugCue(cue: SubtitleCue): SubtitleCue {
-  return {
-    start: roundTime(cue.start),
-    end: roundTime(cue.end),
-    text: cue.text,
-  };
 }
 
 function debugTrack(track: SubtitleTrack) {
@@ -1123,7 +1120,16 @@ function applyOverlayStyles(): void {
 
 function currentPlacement(): SubtitlePlacement {
   playerGeometry ??= measurePlayerGeometry();
-  return subtitlePlacement(playerGeometry, subtitleSettings.secondaryBottomVh);
+  const position = subtitleSettings.secondaryBottomVh;
+  return subtitlePlacement(
+    playerGeometry,
+    rendersSubtitlesAtBothEdges()
+      ? separatePosition(position, playerGeometry.picture, [
+          renderedPrimaryTextScale(subtitleSettings),
+          subtitleSettings.secondaryTextScale,
+        ])
+      : position,
+  );
 }
 
 function syncPlayerGeometryThrottled(): void {
@@ -1244,6 +1250,16 @@ function shouldStackLowerSubtitles(): boolean {
   );
 }
 
+/** Goes by the chosen tracks, so that nothing moves while another main subtitle is loading. */
+function rendersSubtitlesAtBothEdges(): boolean {
+  return (
+    primaryPluginModeEnabled() &&
+    primaryTrackId !== null &&
+    selectedTrackId !== null &&
+    subtitleSettings.secondarySubtitlePlacement === 'top'
+  );
+}
+
 function ensureBottomStack(host: HTMLElement): HTMLDivElement {
   if (bottomStack === undefined) {
     bottomStack = document.createElement('div');
@@ -1279,8 +1295,14 @@ function applyTextOverlaySettings(element: HTMLElement, textScale: number): void
 }
 
 function findNativeSubtitlesGroup(): HTMLElement | undefined {
-  const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
-  const candidates = groups.filter((group) => {
+  const markedGroups = findMarkedSubtitlesGroups(document);
+  const candidates = markedGroups.length > 0 ? markedGroups : findLabelledSubtitlesGroups();
+  return candidates.find(isElementVisible) ?? candidates[0];
+}
+
+/** Used when HBO's markup changes. It only knows the English interface. */
+function findLabelledSubtitlesGroups(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]')).filter((group) => {
     if (group.closest('[data-hbo-dual-sub-menu]') !== null) {
       return false;
     }
@@ -1296,8 +1318,6 @@ function findNativeSubtitlesGroup(): HTMLElement | undefined {
 
     return radioLabels.includes('Off') && radioLabels.some((radioLabel) => /English|Chinese|Thai|Malay|Indonesian/i.test(radioLabel));
   });
-
-  return candidates.find(isElementVisible) ?? candidates[0];
 }
 
 function isElementVisible(element: HTMLElement): boolean {

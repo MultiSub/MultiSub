@@ -1,7 +1,7 @@
 import { MESSAGE_SOURCE, type ContentToPageMessage, type PageToContentMessage, type SubtitleCue, type SubtitleTrack } from './messages';
 import { summarizeMpdTextAdaptations } from './mpd-debug';
 import { extractSubtitleTracksFromMpd } from './mpd';
-import { extractMpdMediaPresentationDuration, subtitleTimelineOffset } from './timeline';
+import { extractMpdMediaPresentationDuration } from './timeline';
 import { parseSegmentedWebVttWithTiming, type SegmentedWebVttTiming, type VttSegmentInput } from './vtt';
 
 const MANIFEST_DEBUG_ID = 'hbo-dual-sub-manifest-debug';
@@ -36,7 +36,6 @@ function installPageHook(): void {
   const originalXhrOpen = window.XMLHttpRequest.prototype.open;
   const originalXhrSend = window.XMLHttpRequest.prototype.send;
   let tracksById = new Map<string, SubtitleTrack>();
-  let manifestDurationSeconds: number | undefined;
   const timingByTrackKey = new Map<string, SegmentedWebVttTiming>();
   const slots: Record<SubtitleSlot, SlotLoadState> = {
     primary: { selectedTrackId: null, loadVersion: 0 },
@@ -103,12 +102,16 @@ function installPageHook(): void {
   function handleManifest(manifestUrl: string, manifestText: string): void {
     try {
       publishManifestDebug(manifestUrl, manifestText);
-      manifestDurationSeconds = extractMpdMediaPresentationDuration(manifestText) ?? manifestDurationSeconds;
       const tracks = extractSubtitleTracksFromMpd(manifestText, manifestUrl);
       tracksById = new Map(tracks.map((track) => [track.id, track]));
       publishTrackDebug(tracks);
-      updateTimelineDebugData(0);
-      postToContent({ source: MESSAGE_SOURCE, direction: 'page-to-content', type: 'tracks', tracks });
+      postToContent({
+        source: MESSAGE_SOURCE,
+        direction: 'page-to-content',
+        type: 'tracks',
+        tracks,
+        manifestDuration: extractMpdMediaPresentationDuration(manifestText),
+      });
 
       for (const [slot, state] of Object.entries(slots) as Array<[SubtitleSlot, SlotLoadState]>) {
         if (state.selectedTrackId !== null && tracksById.has(state.selectedTrackId)) {
@@ -154,9 +157,7 @@ function installPageHook(): void {
       const key = timingKey(trackId);
       const parsedSubtitles = parseSegmentedWebVttWithTiming(segments, timingByTrackKey.get(key));
       timingByTrackKey.set(key, parsedSubtitles.timing);
-      const offset = currentSubtitleTimelineOffset();
-      updateTimelineDebugData(offset);
-      postCues(trackId, offsetCues(parsedSubtitles.cues, offset), slot);
+      postCues(trackId, parsedSubtitles.cues, slot);
     } catch (error) {
       if (version === state.loadVersion) {
         postError(`Unable to load secondary subtitles: ${messageFromError(error)}`);
@@ -190,19 +191,6 @@ function installPageHook(): void {
 
   function timingKey(trackId: string): string {
     return `${window.location.pathname}\n${trackId}`;
-  }
-
-  function currentSubtitleTimelineOffset(): number {
-    const video = document.querySelector('video');
-    const videoDuration = video instanceof HTMLVideoElement ? video.duration : undefined;
-    return subtitleTimelineOffset(videoDuration, manifestDurationSeconds);
-  }
-
-  function updateTimelineDebugData(offset: number): void {
-    document.documentElement.dataset.hboDualSubManifestDuration =
-      manifestDurationSeconds === undefined ? '' : manifestDurationSeconds.toFixed(3);
-    document.documentElement.dataset.hboDualSubVideoDuration = currentVideoDurationLabel();
-    document.documentElement.dataset.hboDualSubTimelineOffset = offset.toFixed(3);
   }
 }
 
@@ -276,23 +264,6 @@ function publishManifestDebug(manifestUrl: string, manifestText: string): void {
 
 function postCues(trackId: string, cues: SubtitleCue[], slot: SubtitleSlot): void {
   postToContent({ source: MESSAGE_SOURCE, direction: 'page-to-content', type: 'cues', slot, trackId, cues });
-}
-
-function offsetCues(cues: SubtitleCue[], offset: number): SubtitleCue[] {
-  if (offset === 0) {
-    return cues;
-  }
-
-  return cues.map((cue) => ({ ...cue, start: cue.start + offset, end: cue.end + offset }));
-}
-
-function currentVideoDurationLabel(): string {
-  const video = document.querySelector('video');
-  if (!(video instanceof HTMLVideoElement) || !Number.isFinite(video.duration)) {
-    return '';
-  }
-
-  return video.duration.toFixed(3);
 }
 
 function postError(message: string): void {

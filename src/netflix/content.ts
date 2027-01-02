@@ -42,7 +42,8 @@ let bottomStack: HTMLDivElement | undefined;
 let subtitleSettings: SubtitleSettings = DEFAULT_SUBTITLE_SETTINGS;
 let storedSelection: StoredNetflixSelection = { trackId: null, language: null, kind: null };
 let selectionLoaded = false;
-let selectionRestoredForMedia: string | null = null;
+// The choice this tab uses for the current title. Another tab's choice only changes the stored one.
+let titleSelection: StoredNetflixSelection | undefined;
 let animationStarted = false;
 let currentCueText = '';
 let currentPrimaryCueText = '';
@@ -157,7 +158,7 @@ function handleTracksMessage(
     currentNativeTrackId = null;
     cues = [];
     primaryCues = [];
-    selectionRestoredForMedia = null;
+    titleSelection = undefined;
     clearOverlay();
     clearPrimaryOverlay();
   }
@@ -181,19 +182,12 @@ function restoreSelectionForCurrentMedia(): void {
   if (!selectionLoaded || activeMediaId === null || tracks.length === 0) {
     return;
   }
-  if (selectionRestoredForMedia === activeMediaId && selectedTrackId !== null) {
+  if (titleSelection !== undefined && selectedTrackId !== null) {
     return;
   }
-  selectionRestoredForMedia = activeMediaId;
-  applyStoredSelection(true);
-}
-
-function applyStoredSelection(force = false): void {
-  if (activeMediaId === null || tracks.length === 0) {
-    return;
-  }
-  const track = findNetflixTrackForSelection(tracks, storedSelection);
-  selectSecondaryTrack(track?.id ?? null, { force, persist: false });
+  titleSelection ??= storedSelection;
+  const track = findNetflixTrackForSelection(tracks, titleSelection);
+  selectSecondaryTrack(track?.id ?? null, { force: true, persist: false });
 }
 
 function selectSecondaryTrack(
@@ -226,6 +220,7 @@ function selectSecondaryTrack(
       language: track?.language ?? null,
       kind: track?.kind ?? null,
     };
+    titleSelection = storedSelection;
     selectionLoaded = true;
     void chrome.storage.local.set({ [NETFLIX_SELECTION_STORAGE_KEY]: storedSelection });
   }

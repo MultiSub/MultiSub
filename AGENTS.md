@@ -29,6 +29,8 @@ src/
   mpd.ts              DASH manifest subtitle track extraction
   vtt.ts              WebVTT cue parsing and segmented timing normalization
   timeline.ts         Manifest/video timeline offset helpers
+  native-menu.ts      Reads HBO's own subtitle menu by its markup
+  track-matching.ts   Matches HBO menu choices to manifest tracks and names them
   settings.ts         Popup and runtime settings model
   popup.ts            Toolbar popup behavior
   messages.ts         Page/content message contracts
@@ -92,6 +94,7 @@ Always mute the Netflix page before playback testing. Netflix may replace its `<
 
 - The native HBO or Netflix subtitle menu should continue to work.
 - Each extension adds `Secondary Subtitles` as a third menu column beside the native audio and subtitle columns; track selection is not duplicated in the popup.
+- HBO's menu is found by its `data-testid` markup and matched by language code, so it also works when HBO Max is not shown in English. The labels are only a fallback.
 - Netflix selection storage updates the preference used for future titles and must not immediately switch another open Netflix tab.
 - The second subtitle selection is persisted and restored when a video opens.
 - `Matched style` mode lets the extension render the primary subtitle too; native captions are hidden only after the matching official track is loaded.
@@ -119,6 +122,7 @@ Important expectations:
 
 - Cue times are normalized to millisecond precision.
 - Seeking should update overlays based on `video.currentTime`.
+- The HBO manifest/video offset is applied when cues are looked up, and follows the playing video. The next title's manifest can arrive while the previous video is still reported.
 - Segment timing should remain stable across seek windows.
 - CC and non-CC tracks may have similar labels but different cue text; do not collapse them unless the UI intentionally maps the native label to the matching track.
 

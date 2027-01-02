@@ -31,6 +31,8 @@ export type PageToContentMessage =
       direction: 'page-to-content';
       type: 'tracks';
       tracks: SubtitleTrack[];
+      /** Length of the title in seconds, when the manifest states it. */
+      manifestDuration?: number;
     }
   | {
       source: typeof MESSAGE_SOURCE;

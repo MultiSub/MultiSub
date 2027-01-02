@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Closed caption and forced tracks in the HBO Max `Secondary Subtitles` list are named by language, such as `English CC` and `Thai Forced`, instead of `English 2` and `Thai 2`.
+
+### Fixed
+
+- HBO Max subtitles no longer stay seconds off for a whole episode when its subtitles load while the previous video is still reported.
+- The `Secondary Subtitles` list and `Matched style` no longer depend on HBO Max being shown in English.
+- A Netflix tab keeps its own second subtitle choice, including Off, for the current title when another tab chooses a different language.
+- On HBO Max, in `Matched style`, a second subtitle at the top no longer runs into the main subtitle at the bottom when `Screen position` is set high.
+
 ## [0.3.0] - 2027-01-02
 
 ### Added

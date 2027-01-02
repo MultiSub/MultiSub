@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pictureBox, subtitleFontSizePx, subtitlePlacement } from '../src/picture-layout';
+import { pictureBox, separatePosition, subtitleFontSizePx, subtitlePlacement } from '../src/picture-layout';
 
 // Measured on a live HBO Max title: a wide picture letterboxed in a 1680x983 window.
 const element = { left: 0, top: 0, width: 1680, height: 983 };
@@ -64,5 +64,26 @@ describe('subtitleFontSizePx', () => {
     expect(subtitleFontSizePx(1680, 1)).toBe(35.3);
     expect(subtitleFontSizePx(400, 1)).toBe(20);
     expect(subtitleFontSizePx(3000, 2.5)).toBe(90);
+  });
+});
+
+describe('separatePosition', () => {
+  it('leaves room for two lines of each subtitle between the top and the bottom', () => {
+    for (const textScales of [[1.16, 1], [2.9, 2.5]] as Array<[number, number]>) {
+      const { top, bottom } = subtitlePlacement(
+        { picture, frameHeight: 983 },
+        separatePosition(50, picture, textScales),
+      );
+      const linesHeight = textScales
+        .map((scale) => subtitleFontSizePx(picture.width, scale) * 1.18 * 2)
+        .reduce((sum, height) => sum + height, 0);
+
+      expect(983 - bottom - top).toBeGreaterThan(linesHeight + 20);
+    }
+  });
+
+  it('does not change positions that already keep them apart', () => {
+    expect(separatePosition(13, picture, [1.16, 1])).toBe(13);
+    expect(separatePosition(0, picture, [2.9, 2.5])).toBe(0);
   });
 });
