@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2027-01-02
+
 ### Changed
 
 - Closed caption and forced tracks in the HBO Max `Secondary Subtitles` list are named by language, such as `English CC` and `Thai Forced`, instead of `English 2` and `Thai 2`.
@@ -89,7 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added top and bottom placement, matched primary-subtitle rendering, and local appearance controls.
 - Added support for normal and fullscreen playback using only subtitle tracks supplied by HBO Max.
 
-[Unreleased]: https://github.com/MultiSub/MultiSub/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MultiSub/MultiSub/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/MultiSub/MultiSub/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/MultiSub/MultiSub/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/MultiSub/MultiSub/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/MultiSub/MultiSub/compare/v0.1.1...v0.2.0
